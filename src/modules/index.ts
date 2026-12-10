@@ -1,0 +1,30 @@
+import { adminModule } from "./admin/index.js";
+import { authModule } from "./auth/index.js";
+import { bookingsModule } from "./bookings/index.js";
+import { busesModule } from "./buses/index.js";
+import { notificationsModule } from "./notifications/index.js";
+import { operatorsModule } from "./operators/index.js";
+import { paymentsModule } from "./payments/index.js";
+import { routesModule } from "./routes/index.js";
+import { seatsModule } from "./seats/index.js";
+import { ticketsModule } from "./tickets/index.js";
+import { tripsModule } from "./trips/index.js";
+import type { HttpModule } from "./types.js";
+import { usersModule } from "./users/index.js";
+
+export const httpModules: readonly HttpModule[] = [
+  authModule,
+  usersModule,
+  operatorsModule,
+  busesModule,
+  routesModule,
+  tripsModule,
+  seatsModule,
+  bookingsModule,
+  paymentsModule,
+  ticketsModule,
+  notificationsModule,
+  adminModule,
+];
+
+export type { HttpModule } from "./types.js";

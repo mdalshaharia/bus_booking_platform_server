@@ -1,19 +1,28 @@
-import { randomUUID } from "node:crypto";
 import cors from "cors";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import { env } from "./config/env.js";
-import { AppError } from "./lib/errors.js";
+import { createV1Router } from "./http/v1.js";
 import { idempotency } from "./lib/idempotency.js";
 import { logger } from "./lib/logger.js";
-const requestId = (req, res, next) => {
-    const incoming = req.header("x-request-id");
-    req.requestId = incoming && incoming.length <= 128 ? incoming : randomUUID();
-    res.setHeader("x-request-id", req.requestId);
-    next();
-};
+import { errorHandler } from "./middleware/error-handler.js";
+import { notFound } from "./middleware/not-found.js";
+import { requestId } from "./middleware/request-id.js";
+const BODY_LIMIT = "256kb";
+const corsMethods = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+const corsAllowedHeaders = [
+    "Content-Type",
+    "Authorization",
+    "Idempotency-Key",
+    "X-Request-Id",
+    "X-Trace-Id",
+    "X-Device-Id",
+    "X-CSRF-Token",
+    "Accept-Language",
+];
+const corsExposedHeaders = ["X-Request-Id", "X-Trace-Id", "Idempotent-Replayed", "Retry-After"];
 export function createApp() {
     const app = express();
     app.set("trust proxy", env.TRUST_PROXY);
@@ -22,7 +31,11 @@ export function createApp() {
     app.use(pinoHttp({
         logger,
         genReqId: (_req, res) => String(res.getHeader("x-request-id") ?? ""),
-        autoLogging: { ignore: (req) => req.url === "/health" },
+        autoLogging: { ignore: (req) => req.url === "/api/v1/health" },
+        customProps: (req) => {
+            const traced = req;
+            return { requestId: traced.requestId, traceId: traced.traceId };
+        },
         redact: {
             paths: [
                 "req.headers.authorization",
@@ -34,42 +47,25 @@ export function createApp() {
         },
     }));
     app.use(helmet());
-    app.use(cors({ origin: env.corsOrigins, credentials: true }));
-    app.use(express.json({ limit: "256kb" }));
+    app.use(cors({
+        origin: env.corsOrigins,
+        credentials: true,
+        methods: corsMethods,
+        allowedHeaders: corsAllowedHeaders,
+        exposedHeaders: corsExposedHeaders,
+        maxAge: 600,
+    }));
     app.use(rateLimit({
         windowMs: env.RATE_LIMIT_WINDOW_MS,
         limit: env.RATE_LIMIT_MAX,
         standardHeaders: "draft-7",
         legacyHeaders: false,
     }));
+    app.use(express.json({ limit: BODY_LIMIT }));
+    app.use(express.urlencoded({ extended: false, limit: BODY_LIMIT }));
     app.use(idempotency());
-    app.get("/health", (_req, res) => {
-        res.json({ status: "ok", uptime: process.uptime() });
-    });
-    app.use((_req, res) => {
-        res.status(404).json({
-            error: {
-                code: "NOT_FOUND",
-                message: "Route not found",
-                requestId: _req.requestId,
-            },
-        });
-    });
-    const errorHandler = (err, req, res, _next) => {
-        const isAppError = err instanceof AppError;
-        const status = isAppError ? err.httpStatus : 500;
-        const log = isAppError ? err.logLevel : "error";
-        logger[log]({ err, requestId: req.requestId }, "request failed");
-        res.status(status).json({
-            error: {
-                code: isAppError ? err.code : "INTERNAL_ERROR",
-                message: isAppError ? err.message : "Something went wrong",
-                details: isAppError ? err.details : undefined,
-                requestId: req.requestId,
-                traceId: req.header("x-trace-id"),
-            },
-        });
-    };
+    app.use("/api/v1", createV1Router());
+    app.use(notFound);
     app.use(errorHandler);
     return app;
 }
