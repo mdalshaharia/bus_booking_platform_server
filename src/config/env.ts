@@ -13,6 +13,41 @@ const envSchema = z.object({
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+  AUTH_JWT_ISSUER: z.string().min(1).default("btp-api"),
+  AUTH_JWT_PRIVATE_KEY: z.string().optional(),
+  AUTH_JWT_PUBLIC_KEY: z.string().optional(),
+  AUTH_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  AUTH_REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  AUTH_REFRESH_COOKIE_SECURE: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === "true")),
+  AUTH_REFRESH_IN_BODY: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  AUTH_OTP_TTL_SECONDS: z.coerce.number().int().positive().default(300),
+  AUTH_OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  AUTH_OTP_WINDOW_MINUTES: z.coerce.number().int().positive().default(10),
+  AUTH_OTP_MAX_PER_MOBILE: z.coerce.number().int().positive().default(3),
+  AUTH_OTP_MAX_PER_IP: z.coerce.number().int().positive().default(10),
+  AUTH_LOGIN_MAX_FAILURES: z.coerce.number().int().positive().default(5),
+  AUTH_LOGIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
+  AUTH_PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
+  AUTH_MFA_ENC_KEY: z.string().optional(),
+  AUTH_MFA_ISSUER: z.string().min(1).default("Bus Ticketing Platform"),
+  AUTH_MFA_ENFORCE: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === "true")),
+  AUTH_LOGIN_RATE_WINDOW_MS: z.coerce.number().int().positive().default(900_000),
+  AUTH_LOGIN_RATE_MAX: z.coerce.number().int().positive().default(5),
+  AUTH_OTP_REQUEST_RATE_WINDOW_MS: z.coerce.number().int().positive().default(600_000),
+  AUTH_OTP_REQUEST_RATE_MAX: z.coerce.number().int().positive().default(10),
+  AUTH_OTP_VERIFY_RATE_WINDOW_MS: z.coerce.number().int().positive().default(600_000),
+  AUTH_OTP_VERIFY_RATE_MAX: z.coerce.number().int().positive().default(20),
+  AUTH_REFRESH_RATE_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+  AUTH_REFRESH_RATE_MAX: z.coerce.number().int().positive().default(60),
 });
 
 const parsed = envSchema.safeParse(process.env);

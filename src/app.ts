@@ -1,8 +1,11 @@
+import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
+import { initIdentityService } from "@btp/modules";
 import { pinoHttp } from "pino-http";
+import { authConfig } from "./config/auth.js";
 import { env } from "./config/env.js";
 import { createV1Router } from "./http/v1.js";
 import { idempotency } from "./lib/idempotency.js";
@@ -27,6 +30,7 @@ const corsAllowedHeaders = [
 const corsExposedHeaders = ["X-Request-Id", "X-Trace-Id", "Idempotent-Replayed", "Retry-After"];
 
 export function createApp() {
+  initIdentityService(authConfig);
   const app = express();
 
   app.set("trust proxy", env.TRUST_PROXY);
@@ -75,6 +79,7 @@ export function createApp() {
   );
   app.use(express.json({ limit: BODY_LIMIT }));
   app.use(express.urlencoded({ extended: false, limit: BODY_LIMIT }));
+  app.use(cookieParser());
   app.use(idempotency());
 
   app.use("/api/v1", createV1Router());

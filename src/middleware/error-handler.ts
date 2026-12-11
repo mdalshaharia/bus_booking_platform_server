@@ -1,4 +1,4 @@
-import type { ErrorRequestHandler } from "express";
+﻿import type { ErrorRequestHandler } from "express";
 import { AppError } from "../lib/errors.js";
 import { logger } from "../lib/logger.js";
 
@@ -10,7 +10,16 @@ interface BodyParserError extends Error {
 function normalizeError(err: unknown): AppError {
   if (err instanceof AppError) return err;
 
-  const candidate = err as BodyParserError;
+  const candidate = err as BodyParserError & { code?: number };
+  if (candidate?.code === 11000) {
+    return new AppError({
+      code: "CONFLICT_DUPLICATE",
+      message: "A record with these details already exists",
+      httpStatus: 409,
+      logLevel: "warn",
+    });
+  }
+
   if (candidate?.type === "entity.too.large") {
     return new AppError({
       code: "VAL_PAYLOAD_TOO_LARGE",
@@ -45,15 +54,20 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
   }
 
   const appError = normalizeError(err);
-  const safeError =
-    err instanceof Error
-      ? {
-          name: err.name,
-          message: err.message,
-          stack: err.stack,
-          code: (err as BodyParserError).type,
-        }
-      : { message: String(err) };
+  const unexpected = appError.code === "INT_UNEXPECTED";
+  const stackFrames =
+    unexpected && err instanceof Error && err.stack
+      ? err.stack.split("\n").slice(1).join("\n")
+      : undefined;
+  const safeError = unexpected
+    ? {
+        type: err instanceof Error ? err.name : "UnknownError",
+        stack: stackFrames,
+      }
+    : {
+        code: appError.code,
+        message: appError.message,
+      };
 
   logger[appError.logLevel](
     {

@@ -4,6 +4,7 @@ import { IdempotencyRecord } from "@btp/db";
 import { IdempotencyError } from "./errors.js";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const NON_IDEMPOTENT_PREFIXES = ["/api/v1/auth/"];
 
 function hashRequest(method: string, path: string, body: unknown): string {
   return createHash("sha256")
@@ -18,7 +19,10 @@ function hashRequest(method: string, path: string, body: unknown): string {
 export function idempotency(): RequestHandler {
   return (req, res, next) => {
     void (async () => {
-      if (!MUTATING_METHODS.has(req.method)) {
+      if (
+        !MUTATING_METHODS.has(req.method) ||
+        NON_IDEMPOTENT_PREFIXES.some((prefix) => req.originalUrl.startsWith(prefix))
+      ) {
         next();
         return;
       }

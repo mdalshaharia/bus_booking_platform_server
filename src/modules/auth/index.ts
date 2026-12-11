@@ -1,8 +1,8 @@
-import { Router } from "express";
 import type { HttpModule } from "../types.js";
+import { authRouter } from "./router.js";
 
 export const authModule: HttpModule = {
   id: "identity",
   basePath: "/auth",
-  router: Router(),
+  router: authRouter,
 };
