@@ -3,7 +3,7 @@ import cors from "cors";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
-import { initIdentityService } from "@btp/modules";
+import { configurePaymentGateways, initIdentityService } from "@btp/modules";
 import { pinoHttp } from "pino-http";
 import { authConfig } from "./config/auth.js";
 import { env } from "./config/env.js";
@@ -31,6 +31,15 @@ const corsExposedHeaders = ["X-Request-Id", "X-Trace-Id", "Idempotent-Replayed",
 
 export function createApp() {
   initIdentityService(authConfig);
+  configurePaymentGateways({
+    webhookSecret: env.PAYMENT_WEBHOOK_SECRET ?? "mock-webhook-secret-dev-only",
+    enabledGateways: env.PAYMENT_ENABLED_GATEWAYS.split(",")
+      .map((value) => value.trim())
+      .filter(Boolean) as Array<
+      "mock" | "bkash" | "nagad" | "rocket" | "upay" | "sslcommerz" | "card"
+    >,
+    allowedReturnOrigins: env.corsOrigins,
+  });
   const app = express();
 
   app.set("trust proxy", env.TRUST_PROXY);
@@ -77,7 +86,17 @@ export function createApp() {
       legacyHeaders: false,
     }),
   );
-  app.use(express.json({ limit: BODY_LIMIT }));
+  // Webhook callbacks may be form-encoded (e.g. aggregator callbacks):
+  // capture raw bytes for that prefix regardless of content type.
+  app.use("/api/v1/webhooks", express.raw({ type: () => true, limit: BODY_LIMIT }));
+  app.use(
+    express.json({
+      limit: BODY_LIMIT,
+      verify: (req, _res, buf) => {
+        (req as typeof req & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+      },
+    }),
+  );
   app.use(express.urlencoded({ extended: false, limit: BODY_LIMIT }));
   app.use(cookieParser());
   app.use(idempotency());

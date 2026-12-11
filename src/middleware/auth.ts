@@ -70,6 +70,44 @@ export function requireCapability(...required: string[]): RequestHandler {
   };
 }
 
+export function requireHoldCapability(): RequestHandler {
+  return (req, _res, next) => {
+    if (!req.auth) {
+      next(authError("AUTH_TOKEN_MISSING", "Access token is required"));
+      return;
+    }
+    const required = req.auth.type === "passenger" ? "booking:own" : "counter:sell";
+    if (!hasCapability(req.auth.capabilities, required)) {
+      next(
+        authError("AUTHZ_FORBIDDEN", "You do not have permission for this action", 403, {
+          required,
+        }),
+      );
+      return;
+    }
+    next();
+  };
+}
+
+export function requireBookingReadCapability(): RequestHandler {
+  return (req, _res, next) => {
+    if (!req.auth) {
+      next(authError("AUTH_TOKEN_MISSING", "Access token is required"));
+      return;
+    }
+    const required = req.auth.type === "passenger" ? "booking:own" : "booking:read";
+    if (!hasCapability(req.auth.capabilities, required)) {
+      next(
+        authError("AUTHZ_FORBIDDEN", "You do not have permission for this action", 403, {
+          required,
+        }),
+      );
+      return;
+    }
+    next();
+  };
+}
+
 export function requireTenantAccess(param = "operatorId"): RequestHandler {
   return (req, _res, next) => {
     if (!req.auth) {

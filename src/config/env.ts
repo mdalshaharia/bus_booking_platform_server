@@ -48,6 +48,8 @@ const envSchema = z.object({
   AUTH_OTP_VERIFY_RATE_MAX: z.coerce.number().int().positive().default(20),
   AUTH_REFRESH_RATE_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
   AUTH_REFRESH_RATE_MAX: z.coerce.number().int().positive().default(60),
+  PAYMENT_WEBHOOK_SECRET: z.string().optional(),
+  PAYMENT_ENABLED_GATEWAYS: z.string().default("mock"),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -55,6 +57,16 @@ const parsed = envSchema.safeParse(process.env);
 if (!parsed.success) {
   const details = parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
   throw new Error(`Invalid environment configuration:\n${details.join("\n")}`);
+}
+
+if (parsed.data.NODE_ENV === "production") {
+  const gateways = parsed.data.PAYMENT_ENABLED_GATEWAYS.split(",").map((value) => value.trim());
+  if (!parsed.data.PAYMENT_WEBHOOK_SECRET || parsed.data.PAYMENT_WEBHOOK_SECRET.length < 16) {
+    throw new Error("PAYMENT_WEBHOOK_SECRET must be set (min 16 chars) in production");
+  }
+  if (gateways.includes("mock")) {
+    throw new Error("The mock payment gateway must not be enabled in production");
+  }
 }
 
 export const env = {
