@@ -1,10 +1,15 @@
+import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
+import { configurePaymentGateways, configureSearchRuntime, initIdentityService, } from "@btp/modules";
 import { pinoHttp } from "pino-http";
+import { authConfig } from "./config/auth.js";
 import { env } from "./config/env.js";
 import { createV1Router } from "./http/v1.js";
+import { redis } from "./infra/redis.js";
+import { createRedisSearchCache } from "./infra/search-cache.js";
 import { idempotency } from "./lib/idempotency.js";
 import { logger } from "./lib/logger.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -24,6 +29,18 @@ const corsAllowedHeaders = [
 ];
 const corsExposedHeaders = ["X-Request-Id", "X-Trace-Id", "Idempotent-Replayed", "Retry-After"];
 export function createApp() {
+    initIdentityService(authConfig);
+    configurePaymentGateways({
+        webhookSecret: env.PAYMENT_WEBHOOK_SECRET ?? "mock-webhook-secret-dev-only",
+        enabledGateways: env.PAYMENT_ENABLED_GATEWAYS.split(",")
+            .map((value) => value.trim())
+            .filter(Boolean),
+        allowedReturnOrigins: env.corsOrigins,
+    });
+    configureSearchRuntime({
+        cache: env.SEARCH_CACHE_TTL_SEC > 0 ? createRedisSearchCache(redis) : null,
+        ttlSeconds: env.SEARCH_CACHE_TTL_SEC,
+    });
     const app = express();
     app.set("trust proxy", env.TRUST_PROXY);
     app.disable("x-powered-by");
@@ -35,15 +52,6 @@ export function createApp() {
         customProps: (req) => {
             const traced = req;
             return { requestId: traced.requestId, traceId: traced.traceId };
-        },
-        redact: {
-            paths: [
-                "req.headers.authorization",
-                "req.headers.cookie",
-                "res.headers['set-cookie']",
-                "req.headers['idempotency-key']",
-            ],
-            censor: "[REDACTED]",
         },
     }));
     app.use(helmet());
@@ -61,8 +69,17 @@ export function createApp() {
         standardHeaders: "draft-7",
         legacyHeaders: false,
     }));
-    app.use(express.json({ limit: BODY_LIMIT }));
+    // Webhook callbacks may be form-encoded (e.g. aggregator callbacks):
+    // capture raw bytes for that prefix regardless of content type.
+    app.use("/api/v1/webhooks", express.raw({ type: () => true, limit: BODY_LIMIT }));
+    app.use(express.json({
+        limit: BODY_LIMIT,
+        verify: (req, _res, buf) => {
+            req.rawBody = Buffer.from(buf);
+        },
+    }));
     app.use(express.urlencoded({ extended: false, limit: BODY_LIMIT }));
+    app.use(cookieParser());
     app.use(idempotency());
     app.use("/api/v1", createV1Router());
     app.use(notFound);

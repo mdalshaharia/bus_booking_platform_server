@@ -3,11 +3,17 @@ import cors from "cors";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
-import { configurePaymentGateways, initIdentityService } from "@btp/modules";
+import {
+  configurePaymentGateways,
+  configureSearchRuntime,
+  initIdentityService,
+} from "@btp/modules";
 import { pinoHttp } from "pino-http";
 import { authConfig } from "./config/auth.js";
 import { env } from "./config/env.js";
 import { createV1Router } from "./http/v1.js";
+import { redis } from "./infra/redis.js";
+import { createRedisSearchCache } from "./infra/search-cache.js";
 import { idempotency } from "./lib/idempotency.js";
 import { logger } from "./lib/logger.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -40,6 +46,10 @@ export function createApp() {
     >,
     allowedReturnOrigins: env.corsOrigins,
   });
+  configureSearchRuntime({
+    cache: env.SEARCH_CACHE_TTL_SEC > 0 ? createRedisSearchCache(redis) : null,
+    ttlSeconds: env.SEARCH_CACHE_TTL_SEC,
+  });
   const app = express();
 
   app.set("trust proxy", env.TRUST_PROXY);
@@ -54,15 +64,6 @@ export function createApp() {
       customProps: (req) => {
         const traced = req as typeof req & { requestId?: string; traceId?: string };
         return { requestId: traced.requestId, traceId: traced.traceId };
-      },
-      redact: {
-        paths: [
-          "req.headers.authorization",
-          "req.headers.cookie",
-          "res.headers['set-cookie']",
-          "req.headers['idempotency-key']",
-        ],
-        censor: "[REDACTED]",
       },
     }),
   );

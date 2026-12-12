@@ -50,6 +50,9 @@ const envSchema = z.object({
   AUTH_REFRESH_RATE_MAX: z.coerce.number().int().positive().default(60),
   PAYMENT_WEBHOOK_SECRET: z.string().optional(),
   PAYMENT_ENABLED_GATEWAYS: z.string().default("mock"),
+  SEARCH_CACHE_TTL_SEC: z.coerce.number().int().min(0).max(3600).default(30),
+  SEARCH_RATE_MAX: z.coerce.number().int().positive().default(60),
+  SEARCH_RATE_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -66,6 +69,10 @@ if (parsed.data.NODE_ENV === "production") {
   }
   if (gateways.includes("mock")) {
     throw new Error("The mock payment gateway must not be enabled in production");
+  }
+  const corsOrigins = parsed.data.CORS_ORIGINS.split(",").map((origin) => origin.trim());
+  if (corsOrigins.includes("*")) {
+    throw new Error("Wildcard CORS_ORIGINS must not be used in production");
   }
 }
 

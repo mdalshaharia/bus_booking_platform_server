@@ -4,6 +4,7 @@ import {
   cancelBookingSchema,
   createBookingSchema,
   initiatePaymentSchema,
+  initiateRefundSchema,
   updateBookingPassengersSchema,
 } from "@btp/contracts";
 import { asyncHandler } from "../../lib/async-handler.js";
@@ -15,13 +16,17 @@ import {
 import { validateBody, validateParams } from "../../middleware/validate.js";
 import type { HttpModule } from "../types.js";
 import {
-  cancelBookingHandler,
   createBookingHandler,
   getBookingHandler,
   listBookingsHandler,
   updateBookingPassengersHandler,
 } from "./controller.js";
 import { initiatePaymentHandler } from "../payments/controller.js";
+import {
+  getCancellationHandler,
+  initiateRecoveryRefundHandler,
+  requestCancellationHandler,
+} from "../refunds/controller.js";
 
 const router = Router({ mergeParams: true });
 
@@ -67,7 +72,24 @@ router.post(
   validateParams(bookingParamsSchema),
   requireHoldCapability(),
   validateBody(cancelBookingSchema),
-  asyncHandler(cancelBookingHandler),
+  asyncHandler(requestCancellationHandler),
+);
+
+router.get(
+  "/:bookingRef/cancellation",
+  authenticate,
+  validateParams(bookingParamsSchema),
+  requireBookingReadCapability(),
+  asyncHandler(getCancellationHandler),
+);
+
+router.post(
+  "/:bookingRef/refund",
+  authenticate,
+  validateParams(bookingParamsSchema),
+  requireHoldCapability(),
+  validateBody(initiateRefundSchema),
+  asyncHandler(initiateRecoveryRefundHandler),
 );
 
 export const bookingsModule: HttpModule = {

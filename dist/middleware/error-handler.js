@@ -4,6 +4,14 @@ function normalizeError(err) {
     if (err instanceof AppError)
         return err;
     const candidate = err;
+    if (candidate?.code === 11000) {
+        return new AppError({
+            code: "CONFLICT_DUPLICATE",
+            message: "A record with these details already exists",
+            httpStatus: 409,
+            logLevel: "warn",
+        });
+    }
     if (candidate?.type === "entity.too.large") {
         return new AppError({
             code: "VAL_PAYLOAD_TOO_LARGE",
@@ -34,15 +42,26 @@ export const errorHandler = (err, req, res, next) => {
         return;
     }
     const appError = normalizeError(err);
-    const safeError = err instanceof Error
+    const unexpected = appError.code === "INT_UNEXPECTED";
+    const stackFrames = unexpected && err instanceof Error && err.stack
+        ? err.stack.split("\n").slice(1).join("\n")
+        : undefined;
+    const safeError = unexpected
         ? {
-            name: err.name,
-            message: err.message,
-            stack: err.stack,
-            code: err.type,
+            type: err instanceof Error ? err.name : "UnknownError",
+            stack: stackFrames,
         }
-        : { message: String(err) };
-    logger[appError.logLevel]({ err: safeError, requestId: req.requestId, traceId: req.traceId, route: req.originalUrl }, "request failed");
+        : {
+            code: appError.code,
+            message: appError.message,
+        };
+    logger[appError.logLevel]({
+        err: safeError,
+        code: appError.code,
+        requestId: req.requestId,
+        traceId: req.traceId,
+        route: req.originalUrl,
+    }, "request failed");
     res.status(appError.httpStatus).json({
         error: {
             code: appError.code,

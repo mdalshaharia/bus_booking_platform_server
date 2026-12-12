@@ -1,7 +1,7 @@
-import { Router } from "express";
+import { authRouter } from "./router.js";
 export const authModule = {
     id: "identity",
     basePath: "/auth",
-    router: Router(),
+    router: authRouter,
 };
 //# sourceMappingURL=index.js.map

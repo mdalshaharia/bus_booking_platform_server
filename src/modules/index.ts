@@ -6,7 +6,9 @@ import { holdsModule, tripHoldsModule } from "./holds/index.js";
 import { notificationsModule } from "./notifications/index.js";
 import { operatorsModule } from "./operators/index.js";
 import { paymentsModule } from "./payments/index.js";
+import { refundsModule } from "./refunds/index.js";
 import { routesModule } from "./routes/index.js";
+import { publicTripModule, searchModule } from "./search/index.js";
 import { publicSeatsModule, seatsModule } from "./seats/index.js";
 import { ticketsModule } from "./tickets/index.js";
 import { tripsModule } from "./trips/index.js";
@@ -27,9 +29,12 @@ export const httpModules: readonly HttpModule[] = [
   holdsModule,
   bookingsModule,
   paymentsModule,
+  refundsModule,
   webhooksModule,
   ticketsModule,
   notificationsModule,
+  searchModule,
+  publicTripModule,
   adminModule,
 ];
 

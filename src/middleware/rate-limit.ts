@@ -16,7 +16,8 @@ export function authRateLimit(options: AuthRateLimitOptions): RequestHandler {
     legacyHeaders: false,
     keyGenerator: (req) =>
       `${options.keyPrefix}:${req.ip ?? req.socket.remoteAddress ?? "unknown"}`,
-    handler: (_req, _res, next) => {
+    handler: (_req, res, next) => {
+      res.setHeader("Retry-After", String(Math.ceil(options.windowMs / 1000)));
       next(
         new AppError({
           code: "RATE_LIMIT_EXCEEDED",
